@@ -4167,7 +4167,6 @@ dependencies = [
  "fs-err 3.3.1",
  "futures",
  "futures-channel",
- "geojson",
  "geom",
  "glow",
  "glutin",

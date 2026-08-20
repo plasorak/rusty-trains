@@ -20,7 +20,6 @@ flate2 = { workspace = true }
 fs-err = { workspace = true }
 futures = { workspace = true }
 futures-channel = { workspace = true }
-geojson = { workspace = true }
 geom = { workspace = true }
 glow = "0.18.0"
 glutin = { version = "0.32", optional = true }

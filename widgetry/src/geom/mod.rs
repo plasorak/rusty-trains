@@ -1,4 +1,4 @@
-use geom::{Angle, Bounds, GPSBounds, Polygon, Pt2D, Tessellation};
+use geom::{Angle, Bounds, Pt2D, Tessellation};
 
 use crate::{
     svg, Color, DeferDraw, Drawable, EventCtx, Fill, GfxCtx, JustDraw, Prerender, ScreenDims,
@@ -281,31 +281,6 @@ impl GeomBatch {
             *z = offset;
         }
         self
-    }
-
-    /// Exports the batch to a list of GeoJSON features, labeling each colored triangle. Note the
-    /// result will be very large and kind of meaningless -- individual triangles are returned; any
-    /// original polygons are lost. Z-values, alpha values from the color, and non-RGB fill
-    /// patterns are lost. The world-space coordinates are optionally translated back to GPS.
-    pub fn into_geojson(self, gps_bounds: Option<&GPSBounds>) -> Vec<geojson::Feature> {
-        let mut features = Vec::new();
-        for (fill, polygon, _) in self.list {
-            if let Fill::Color(color) = fill {
-                let mut properties = serde_json::Map::new();
-                properties.insert("color".to_string(), color.as_hex().into());
-                for triangle in polygon.triangles() {
-                    features.push(geojson::Feature {
-                        bbox: None,
-                        // TODO We could do a bit better and at least emit a MultiPolygon
-                        geometry: Some(Polygon::from_triangle(&triangle).to_geojson(gps_bounds)),
-                        id: None,
-                        properties: Some(properties.clone()),
-                        foreign_members: None,
-                    });
-                }
-            }
-        }
-        features
     }
 
     pub fn build(self, ctx: &EventCtx) -> Drawable {
