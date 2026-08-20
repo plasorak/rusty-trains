@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 
 use abstutil::{basename, parent_path, Timer};
 
-use crate::{list_dir, maybe_read_binary, slurp_file};
+use crate::{list_dir, slurp_file};
 
 pub fn maybe_read_json<T: DeserializeOwned>(path: String, timer: &mut Timer) -> Result<T> {
     if !path.ends_with(".json") && !path.ends_with(".geojson") {
@@ -27,30 +27,6 @@ pub fn read_json<T: DeserializeOwned>(path: String, timer: &mut Timer) -> T {
     }
 }
 
-pub fn read_binary<T: DeserializeOwned>(path: String, timer: &mut Timer) -> T {
-    match maybe_read_binary(path.clone(), timer) {
-        Ok(obj) => obj,
-        Err(err) => panic!("Couldn't read_binary({}): {}", path, err),
-    }
-}
-
-/// May be a JSON or binary file
-pub fn read_object<T: DeserializeOwned>(path: String, timer: &mut Timer) -> Result<T> {
-    if path.ends_with(".bin") {
-        maybe_read_binary(path, timer)
-    } else {
-        maybe_read_json(path, timer)
-    }
-}
-
-/// May be a JSON or binary file. Panics on failure.
-pub fn must_read_object<T: DeserializeOwned>(path: String, timer: &mut Timer) -> T {
-    match read_object(path.clone(), timer) {
-        Ok(obj) => obj,
-        Err(err) => panic!("Couldn't read_object({}): {}", path, err),
-    }
-}
-
 /// Keeps file extensions
 pub fn find_prev_file(orig: String) -> Option<String> {
     let mut files = list_dir(parent_path(&orig));
@@ -63,13 +39,13 @@ pub fn find_next_file(orig: String) -> Option<String> {
     files.into_iter().find(|f| *f > orig)
 }
 
-/// Load all serialized things from a directory, return sorted by name, with file extension removed.
-/// Detects JSON or binary. Filters out broken files.
+/// Load all JSON-serialized things from a directory, return sorted by name, with file extension
+/// removed. Filters out broken files.
 pub fn load_all_objects<T: DeserializeOwned>(dir: String) -> Vec<(String, T)> {
     let mut timer = Timer::new(format!("load_all_objects from {}", dir));
     let mut tree: BTreeMap<String, T> = BTreeMap::new();
     for path in list_dir(dir) {
-        match read_object(path.clone(), &mut timer) {
+        match maybe_read_json(path.clone(), &mut timer) {
             Ok(obj) => {
                 tree.insert(basename(path), obj);
             }

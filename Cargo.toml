@@ -20,9 +20,6 @@ opt-level = 3
 # repeating in a bunch of crates
 [workspace.dependencies]
 anyhow = "1.0.75"
-# Pinned to 2.0.1, not "latest": 3.0.0 is a tombstone release (the crate is
-# unmaintained upstream; 3.0.0 ships only a compile error pointing elsewhere).
-bincode = { version = "2.0.1", features = ["serde"] }
 colorous = "1.0.9"
 flate2 = "1.0.26"
 fs-err = "3.3.1"

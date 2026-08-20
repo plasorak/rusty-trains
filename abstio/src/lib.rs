@@ -18,18 +18,11 @@ mod io_web;
 #[cfg(target_arch = "wasm32")]
 pub use io_web::*;
 
-#[cfg(not(target_arch = "wasm32"))]
-mod download;
-#[cfg(not(target_arch = "wasm32"))]
-pub use download::*;
-
 pub use abst_data::*;
 pub use abst_paths::*;
-pub use http::*;
 
 mod abst_data;
 mod abst_paths;
-mod http;
 mod io;
 
 /// An adapter for widgetry::Settings::read_svg to read SVGs using this crate's methods for finding

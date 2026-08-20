@@ -6,7 +6,6 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use fs_err::File;
 use instant::Instant;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use abstutil::time::{clear_current_line, prettyprint_time};
@@ -47,15 +46,6 @@ fn inner_slurp_file(path: &str) -> Result<Vec<u8>> {
     .with_context(|| path.to_string())
 }
 
-pub fn maybe_read_binary<T: DeserializeOwned>(path: String, timer: &mut Timer) -> Result<T> {
-    if !path.ends_with(".bin") {
-        panic!("read_binary needs {} to end with .bin", path);
-    }
-
-    timer.read_file(&path)?;
-    bincode::serde::decode_from_std_read(timer, bincode::config::standard()).map_err(|err| err.into())
-}
-
 // TODO Idea: Have a wrapper type DotJSON(...) and DotBin(...) to distinguish raw path strings
 fn maybe_write_json<T: Serialize>(path: &str, obj: &T) -> Result<()> {
     if !path.ends_with(".json") {
@@ -72,27 +62,6 @@ fn maybe_write_json<T: Serialize>(path: &str, obj: &T) -> Result<()> {
 pub fn write_json<T: Serialize>(path: String, obj: &T) {
     if let Err(err) = maybe_write_json(&path, obj) {
         panic!("Can't write_json({}): {}", path, err);
-    }
-    info!("Wrote {}", path);
-}
-
-fn maybe_write_binary<T: Serialize>(path: &str, obj: &T) -> Result<()> {
-    if !path.ends_with(".bin") {
-        panic!("write_binary needs {} to end with .bin", path);
-    }
-
-    fs_err::create_dir_all(std::path::Path::new(path).parent().unwrap())
-        .expect("Creating parent dir failed");
-
-    let mut file = BufWriter::new(File::create(path)?);
-    bincode::serde::encode_into_std_write(obj, &mut file, bincode::config::standard())
-        .map(|_bytes_written| ())
-        .map_err(|err| err.into())
-}
-
-pub fn write_binary<T: Serialize>(path: String, obj: &T) {
-    if let Err(err) = maybe_write_binary(&path, obj) {
-        panic!("Can't write_binary({}): {}", path, err);
     }
     info!("Wrote {}", path);
 }

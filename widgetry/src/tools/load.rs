@@ -35,7 +35,7 @@ mod native_loader {
             Self: Sized;
     }
 
-    /// Loads a JSON, bincoded, or raw file, then deserializes it
+    /// Loads a JSON or raw file, then deserializes it
     pub struct FileLoader<A, T> {
         path: String,
         // Wrapped in an Option just to make calling from event() work. Technically this is unsafe
@@ -75,7 +75,7 @@ mod native_loader {
     impl<T: 'static + DeserializeOwned> Readable for T {
         fn read_file(path: String, timer: &mut Timer) -> Result<T> {
             // TODO We'll eventually want to remove the dependency on abstio
-            abstio::read_object(path, timer)
+            abstio::maybe_read_json(path, timer)
         }
     }
     impl Readable for RawBytes {
@@ -105,7 +105,7 @@ mod wasm_loader {
             Self: Sized;
     }
 
-    /// Loads a JSON, bincoded, or raw file, then deserializes it
+    /// Loads a JSON or raw file, then deserializes it
     ///
     /// Instead of blockingly reading a file within ctx.loading_screen, on the web have to
     /// asynchronously make an HTTP request and keep "polling" for completion in a way that's
@@ -265,13 +265,7 @@ mod wasm_loader {
         fn read_url(url: String, resp: Vec<u8>) -> Result<T> {
             if url.ends_with(".gz") {
                 let decoder = flate2::read::GzDecoder::new(&resp[..]);
-                if url.ends_with(".bin.gz") {
-                    abstutil::from_binary_reader(decoder)
-                } else {
-                    abstutil::from_json_reader(decoder)
-                }
-            } else if url.ends_with(".bin") {
-                abstutil::from_binary(&&resp)
+                abstutil::from_json_reader(decoder)
             } else {
                 abstutil::from_json(&&resp)
             }
