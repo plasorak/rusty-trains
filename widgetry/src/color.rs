@@ -178,16 +178,19 @@ pub struct LinearGradient {
 
 impl LinearGradient {
     pub(crate) fn new_fill(lg: &usvg::LinearGradient) -> Fill {
-        let line = Line::must_new(Pt2D::new(lg.x1, lg.y1), Pt2D::new(lg.x2, lg.y2));
+        let line = Line::must_new(
+            Pt2D::new(lg.x1() as f64, lg.y1() as f64),
+            Pt2D::new(lg.x2() as f64, lg.y2() as f64),
+        );
         let mut stops = Vec::new();
-        for stop in &lg.stops {
+        for stop in lg.stops() {
             let color = Color::rgba(
-                stop.color.red as usize,
-                stop.color.green as usize,
-                stop.color.blue as usize,
-                stop.opacity.get() as f32,
+                stop.color().red as usize,
+                stop.color().green as usize,
+                stop.color().blue as usize,
+                stop.opacity().get() as f32,
             );
-            stops.push((stop.offset.get(), color));
+            stops.push((stop.offset().get() as f64, color));
         }
         Fill::LinearGradient(LinearGradient { line, stops })
     }

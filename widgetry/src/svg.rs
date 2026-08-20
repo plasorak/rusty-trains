@@ -2,7 +2,6 @@ use lyon::math::Point;
 use lyon::path::Path;
 use lyon::tessellation;
 use lyon::tessellation::geometry_builder::{simple_builder, VertexBuffers};
-use usvg::TreeParsing;
 
 use abstutil::VecMap;
 use geom::{Bounds, Pt2D, Tessellation};
@@ -68,29 +67,29 @@ pub(crate) fn add_svg_inner(
     // TODO This breaks on start.svg; the order there matters. color1, color2, then color1 again.
     let mut mesh_per_color: VecMap<Fill, VertexBuffers<_, u16>> = VecMap::new();
 
-    for node in svg_tree.root.descendants() {
-        if let usvg::NodeKind::Path(ref p) = *node.borrow() {
-            // TODO Handle transforms
+    let mut paths = Vec::new();
+    collect_paths(svg_tree.root(), &mut paths);
+    for p in paths {
+        // TODO Handle transforms
 
-            if let Some(ref fill) = p.fill {
-                let color = convert_color(&fill.paint, fill.opacity.get());
-                let geom = mesh_per_color.mut_or_insert(color, VertexBuffers::new);
-                if let Err(err) = fill_tess.tessellate(
-                    &convert_path(p),
-                    &tessellation::FillOptions::tolerance(tolerance),
-                    &mut simple_builder(geom),
-                ) {
-                    return Err(format!("Couldn't tessellate something: {err}"));
-                }
+        if let Some(fill) = p.fill() {
+            let color = convert_color(fill.paint(), fill.opacity().get() as f64);
+            let geom = mesh_per_color.mut_or_insert(color, VertexBuffers::new);
+            if let Err(err) = fill_tess.tessellate(
+                &convert_path(p),
+                &tessellation::FillOptions::tolerance(tolerance),
+                &mut simple_builder(geom),
+            ) {
+                return Err(format!("Couldn't tessellate something: {err}"));
             }
+        }
 
-            if let Some(ref stroke) = p.stroke {
-                let (color, stroke_opts) = convert_stroke(stroke, tolerance);
-                let geom = mesh_per_color.mut_or_insert(color, VertexBuffers::new);
-                stroke_tess
-                    .tessellate(&convert_path(p), &stroke_opts, &mut simple_builder(geom))
-                    .unwrap();
-            }
+        if let Some(stroke) = p.stroke() {
+            let (color, stroke_opts) = convert_stroke(stroke, tolerance);
+            let geom = mesh_per_color.mut_or_insert(color, VertexBuffers::new);
+            stroke_tess
+                .tessellate(&convert_path(p), &stroke_opts, &mut simple_builder(geom))
+                .unwrap();
         }
     }
 
@@ -108,35 +107,48 @@ pub(crate) fn add_svg_inner(
     }
     Ok(Bounds::from(&[
         Pt2D::new(0.0, 0.0),
-        Pt2D::new(svg_tree.size.width(), svg_tree.size.height()),
+        Pt2D::new(
+            svg_tree.size().width() as f64,
+            svg_tree.size().height() as f64,
+        ),
     ]))
+}
+
+// usvg's tree no longer has a flat "descendants" iterator; walk groups recursively ourselves.
+// Text nodes aren't flattened into sibling Path nodes anymore (unlike old usvg's convert_text) --
+// their rendered glyph outlines live in a separate sub-group reached via Text::flattened().
+fn collect_paths<'a>(group: &'a usvg::Group, out: &mut Vec<&'a usvg::Path>) {
+    for node in group.children() {
+        match node {
+            usvg::Node::Path(p) => out.push(p),
+            usvg::Node::Group(g) => collect_paths(g, out),
+            usvg::Node::Text(t) => collect_paths(t.flattened(), out),
+            usvg::Node::Image(_) => {}
+        }
+    }
 }
 
 fn convert_path(p: &usvg::Path) -> Path {
     let mut builder = Path::builder().with_svg();
-    for segment in p.data.segments() {
+    for segment in p.data().segments() {
         match segment {
-            usvg::PathSegment::MoveTo { x, y } => {
-                builder.move_to(Point::new(x as f32, y as f32));
+            usvg::tiny_skia_path::PathSegment::MoveTo(pt) => {
+                builder.move_to(Point::new(pt.x, pt.y));
             }
-            usvg::PathSegment::LineTo { x, y } => {
-                builder.line_to(Point::new(x as f32, y as f32));
+            usvg::tiny_skia_path::PathSegment::LineTo(pt) => {
+                builder.line_to(Point::new(pt.x, pt.y));
             }
-            usvg::PathSegment::CurveTo {
-                x1,
-                y1,
-                x2,
-                y2,
-                x,
-                y,
-            } => {
+            usvg::tiny_skia_path::PathSegment::QuadTo(ctrl, to) => {
+                builder.quadratic_bezier_to(Point::new(ctrl.x, ctrl.y), Point::new(to.x, to.y));
+            }
+            usvg::tiny_skia_path::PathSegment::CubicTo(ctrl1, ctrl2, to) => {
                 builder.cubic_bezier_to(
-                    Point::new(x1 as f32, y1 as f32),
-                    Point::new(x2 as f32, y2 as f32),
-                    Point::new(x as f32, y as f32),
+                    Point::new(ctrl1.x, ctrl1.y),
+                    Point::new(ctrl2.x, ctrl2.y),
+                    Point::new(to.x, to.y),
                 );
             }
-            usvg::PathSegment::ClosePath => {
+            usvg::tiny_skia_path::PathSegment::Close => {
                 builder.close();
             }
         }
@@ -145,20 +157,21 @@ fn convert_path(p: &usvg::Path) -> Path {
 }
 
 fn convert_stroke(s: &usvg::Stroke, tolerance: f32) -> (Fill, tessellation::StrokeOptions) {
-    let color = convert_color(&s.paint, s.opacity.get());
-    let linecap = match s.linecap {
+    let color = convert_color(s.paint(), s.opacity().get() as f64);
+    let linecap = match s.linecap() {
         usvg::LineCap::Butt => tessellation::LineCap::Butt,
         usvg::LineCap::Square => tessellation::LineCap::Square,
         usvg::LineCap::Round => tessellation::LineCap::Round,
     };
-    let linejoin = match s.linejoin {
+    let linejoin = match s.linejoin() {
         usvg::LineJoin::Miter => tessellation::LineJoin::Miter,
+        usvg::LineJoin::MiterClip => tessellation::LineJoin::MiterClip,
         usvg::LineJoin::Bevel => tessellation::LineJoin::Bevel,
         usvg::LineJoin::Round => tessellation::LineJoin::Round,
     };
 
     let opt = tessellation::StrokeOptions::tolerance(tolerance)
-        .with_line_width(s.width.get() as f32)
+        .with_line_width(s.width().get())
         .with_line_cap(linecap)
         .with_line_join(linejoin);
 

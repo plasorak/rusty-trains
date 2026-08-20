@@ -1,9 +1,10 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
+use std::sync::Arc;
 
 use lru::LruCache;
-use usvg_text_layout::fontdb;
+use usvg::fontdb;
 
 use geom::Bounds;
 
@@ -20,7 +21,7 @@ pub struct Assets {
     font_to_id: HashMap<Font, fontdb::ID>,
     extra_fonts: RefCell<HashSet<String>>,
     pub(crate) style: RefCell<Style>,
-    pub(crate) fontdb: RefCell<fontdb::Database>,
+    pub(crate) fontdb: RefCell<Arc<fontdb::Database>>,
     pub read_svg: Box<dyn Fn(&str) -> Vec<u8>>,
     base_url: Option<String>,
     are_gzipped: bool,
@@ -76,7 +77,7 @@ impl Assets {
             svg_cache: RefCell::new(HashMap::new()),
             font_to_id,
             extra_fonts: RefCell::new(HashSet::new()),
-            fontdb: RefCell::new(fontdb),
+            fontdb: RefCell::new(Arc::new(fontdb)),
             style: RefCell::new(style),
             base_url,
             are_gzipped,
@@ -102,7 +103,7 @@ impl Assets {
     pub fn load_font(&self, filename: &str, bytes: Vec<u8>) {
         info!("Loaded extra font {}", filename);
         self.extra_fonts.borrow_mut().insert(filename.to_string());
-        self.fontdb.borrow_mut().load_font_data(bytes);
+        Arc::make_mut(&mut self.fontdb.borrow_mut()).load_font_data(bytes);
         // We don't need to fill out font_to_id, because we can't directly create text using this
         // font.
     }
