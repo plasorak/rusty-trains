@@ -53,7 +53,7 @@ pub fn maybe_read_binary<T: DeserializeOwned>(path: String, timer: &mut Timer) -
     }
 
     timer.read_file(&path)?;
-    bincode::deserialize_from(timer).map_err(|err| err.into())
+    bincode::serde::decode_from_std_read(timer, bincode::config::standard()).map_err(|err| err.into())
 }
 
 // TODO Idea: Have a wrapper type DotJSON(...) and DotBin(...) to distinguish raw path strings
@@ -84,8 +84,10 @@ fn maybe_write_binary<T: Serialize>(path: &str, obj: &T) -> Result<()> {
     fs_err::create_dir_all(std::path::Path::new(path).parent().unwrap())
         .expect("Creating parent dir failed");
 
-    let file = BufWriter::new(File::create(path)?);
-    bincode::serialize_into(file, obj).map_err(|err| err.into())
+    let mut file = BufWriter::new(File::create(path)?);
+    bincode::serde::encode_into_std_write(obj, &mut file, bincode::config::standard())
+        .map(|_bytes_written| ())
+        .map_err(|err| err.into())
 }
 
 pub fn write_binary<T: Serialize>(path: String, obj: &T) {

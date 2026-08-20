@@ -29,22 +29,27 @@ pub fn from_json_reader<R: std::io::Read, T: DeserializeOwned>(reader: R) -> Res
 
 /// Deserializes an object from the bincode format.
 pub fn from_binary<T: DeserializeOwned>(raw: &[u8]) -> Result<T> {
-    bincode::deserialize(raw).map_err(|err| err.into())
+    bincode::serde::decode_from_slice(raw, bincode::config::standard())
+        .map(|(value, _consumed_bytes)| value)
+        .map_err(|err| err.into())
 }
 
 /// Deserializes an object from the bincode format, from a reader.
-pub fn from_binary_reader<R: std::io::Read, T: DeserializeOwned>(reader: R) -> Result<T> {
-    bincode::deserialize_from(reader).map_err(|err| err.into())
+pub fn from_binary_reader<R: std::io::Read, T: DeserializeOwned>(mut reader: R) -> Result<T> {
+    bincode::serde::decode_from_std_read(&mut reader, bincode::config::standard())
+        .map_err(|err| err.into())
 }
 
 /// The number of bytes for an object serialized to bincode.
 pub fn serialized_size_bytes<T: Serialize>(obj: &T) -> usize {
-    bincode::serialized_size(obj).unwrap() as usize
+    bincode::serde::encode_to_vec(obj, bincode::config::standard())
+        .unwrap()
+        .len()
 }
 
 /// Transforms an object to bincoded bytes.
 pub fn to_binary<T: Serialize>(obj: &T) -> Vec<u8> {
-    bincode::serialize(obj).unwrap()
+    bincode::serde::encode_to_vec(obj, bincode::config::standard()).unwrap()
 }
 
 /// Serializes a BTreeMap as a list of tuples. Necessary when the keys are structs; see
@@ -147,4 +152,30 @@ pub fn serialize_usize<S: Serializer>(x: &usize, s: S) -> Result<S::Ok, S::Error
 pub fn deserialize_usize<'de, D: Deserializer<'de>>(d: D) -> Result<usize, D::Error> {
     let x = <u32>::deserialize(d)?;
     Ok(x as usize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    struct Example {
+        name: String,
+        values: Vec<i64>,
+    }
+
+    #[test]
+    fn binary_round_trip() {
+        let original = Example {
+            name: "widgetry".to_string(),
+            values: vec![-1, 0, 1, i64::MAX, i64::MIN],
+        };
+        let bytes = to_binary(&original);
+        assert_eq!(bytes.len(), serialized_size_bytes(&original));
+        let restored: Example = from_binary(&bytes).unwrap();
+        assert_eq!(original, restored);
+
+        let restored_from_reader: Example = from_binary_reader(bytes.as_slice()).unwrap();
+        assert_eq!(original, restored_from_reader);
+    }
 }

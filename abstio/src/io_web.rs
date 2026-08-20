@@ -104,11 +104,15 @@ pub fn slurp_file<I: AsRef<str>>(path: I) -> Result<Vec<u8>> {
 
 pub fn maybe_read_binary<T: DeserializeOwned>(path: String, _: &mut Timer) -> Result<T> {
     if let Some(raw) = SYSTEM_DATA.get_file(path.trim_start_matches("../data/system/")) {
-        bincode::deserialize(raw.contents()).map_err(|err| err.into())
+        bincode::serde::decode_from_slice(raw.contents(), bincode::config::standard())
+            .map(|(value, _consumed_bytes)| value)
+            .map_err(|err| err.into())
     } else if path.starts_with(&path_player("")) {
         let string = read_local_storage(&path)?;
         use base64::Engine;
-        let out = bincode::deserialize(&base64::engine::general_purpose::STANDARD.decode(string)?)?;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(string)?;
+        let (out, _consumed_bytes) =
+            bincode::serde::decode_from_slice(&bytes, bincode::config::standard())?;
         Ok(out)
     } else {
         bail!("Can't maybe_read_binary {}, it doesn't exist", path)
