@@ -22,7 +22,7 @@ futures = { workspace = true }
 futures-channel = { workspace = true }
 geojson = { workspace = true }
 geom = { workspace = true }
-glow = "0.12.1"
+glow = "0.18.0"
 glutin = { version = "0.32", optional = true }
 glutin-winit = { version = "0.5", optional = true }
 htmlescape = "0.3.1"

@@ -455,7 +455,7 @@ impl PrerenderInnards {
                 height as i32,
                 glow::RGBA,
                 glow::UNSIGNED_BYTE,
-                glow::PixelPackData::Slice(pixels),
+                glow::PixelPackData::Slice(Some(pixels)),
             );
         }
 
@@ -670,7 +670,7 @@ impl SpriteTexture {
                     0,
                     format,
                     glow::UNSIGNED_BYTE,
-                    Some(&self.texture_bytes),
+                    glow::PixelUnpackData::Slice(Some(&self.texture_bytes)),
                 );
             }
             gl.generate_mipmap(target);
