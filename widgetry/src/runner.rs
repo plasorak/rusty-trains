@@ -3,7 +3,11 @@ use std::panic;
 
 use image::{GenericImageView, Pixel};
 use instant::Instant;
-use winit::window::Icon;
+use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
+use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{Icon, WindowId};
 
 use abstutil::{elapsed_seconds, Timer};
 use geom::Duration;
@@ -310,185 +314,243 @@ impl Settings {
 
 pub fn run<
     A: 'static + SharedAppState,
-    F: FnOnce(&mut EventCtx) -> (A, Vec<Box<dyn crate::app_state::State<A>>>),
+    F: 'static + FnOnce(&mut EventCtx) -> (A, Vec<Box<dyn crate::app_state::State<A>>>),
 >(
     settings: Settings,
     make_app: F,
 ) -> ! {
-    let mut timer = Timer::new("setup widgetry");
-    let (prerender_innards, event_loop) = crate::backend::setup(&settings);
-
-    if let Some(ref path) = settings.window_icon {
-        if !cfg!(target_arch = "wasm32") {
-            let image = image::open(path).unwrap();
-            let (width, height) = image.dimensions();
-            let mut rgba = Vec::with_capacity((width * height) as usize * 4);
-            for (_, _, pixel) in image.pixels() {
-                rgba.extend_from_slice(&pixel.to_rgba().0);
-            }
-            let icon = Icon::from_rgba(rgba, width, height).unwrap();
-            prerender_innards.set_window_icon(icon);
-        }
-    }
-
-    let mut style = Style::light_bg();
-    style.loading_tips = settings.loading_tips.unwrap_or_else(Text::new);
-
-    let monitor_scale_factor = prerender_innards.monitor_scale_factor();
-    let prerender = Prerender {
-        assets: Assets::new(
-            style.clone(),
-            settings.assets_base_url,
-            settings.assets_are_gzipped,
-            settings.read_svg,
-        ),
-        num_uploads: Cell::new(0),
-        inner: prerender_innards,
-        scale_factor: Cell::new(settings.scale_factor.unwrap_or(monitor_scale_factor)),
+    let event_loop = winit::event_loop::EventLoop::new().expect("failed to create event loop");
+    let mut runner = Runner {
+        settings: Some(settings),
+        make_app: Some(Box::new(make_app)),
+        inner: None,
     };
-    if let Some(min_width) = settings.require_minimum_width {
-        let initial_size = prerender.window_size();
-        if initial_size.width < min_width && settings.scale_factor.is_none() {
-            warn!(
-                "Monitor scale factor is {}, screen window is {}, but the application requires \
-                 {}. Overriding the scale factor to 1.",
-                monitor_scale_factor, initial_size.width, min_width
-            );
-            prerender.scale_factor.set(1.0);
-        }
-    }
+    event_loop
+        .run_app(&mut runner)
+        .expect("event loop exited with an error");
+    unreachable!("widgetry always exits via std::process::exit, never a normal event loop return")
+}
 
-    let initial_size = prerender.window_size();
-    let mut canvas = Canvas::new(initial_size, settings.canvas_settings);
-    prerender.window_resized(initial_size);
+#[allow(clippy::type_complexity)]
+struct Runner<A: SharedAppState> {
+    settings: Option<Settings>,
+    make_app: Option<Box<dyn FnOnce(&mut EventCtx) -> (A, Vec<Box<dyn crate::app_state::State<A>>>)>>,
+    inner: Option<RunnerState<A>>,
+}
 
-    timer.start("setup app");
-    let (shared_app_state, states) = {
-        let mut ctx = EventCtx {
-            fake_mouseover: true,
-            input: UserInput::new(Event::NoOp, &canvas),
-            canvas: &mut canvas,
-            prerender: &prerender,
-            style: &mut style,
-            updates_requested: vec![],
-            canvas_movement_called: false,
-            focus_owned_by: None,
-            next_focus_owned_by: None,
-        };
-        if settings.load_default_textures {
-            timer.start("load default texture");
-            ctx.set_texture(
-                include_bytes!("../textures/spritesheet.png").to_vec(),
-                (64, 64),
-                (16.0, 16.0),
-            );
-            timer.stop("load default texture");
-        }
-        make_app(&mut ctx)
-    };
-    timer.stop("setup app");
-    let app = App {
-        states,
-        shared_app_state,
-    };
-    timer.done();
-
-    let mut state = State {
-        app,
-        canvas,
-        style,
-        focus_owned_by: None,
-    };
-
-    let dump_raw_events = settings.dump_raw_events;
-
-    let mut running = true;
-    let mut last_update = Instant::now();
+struct RunnerState<A: SharedAppState> {
+    state: State<A>,
+    prerender: Prerender,
+    dump_raw_events: bool,
+    running: bool,
+    last_update: Instant,
     // The user will not manage to click immediately after the window opens, so this initial value is simpler than an `Option<Instant>`
-    let mut previous_left_click_at = Instant::now();
-
+    previous_left_click_at: Instant,
     // Remember the last keycode, so that we can suppress a sequence like Alt+Tab
-    let mut previous_keycode = None;
-    event_loop.run(move |event, _, control_flow| {
-        if dump_raw_events {
+    previous_keycode: Option<KeyCode>,
+}
+
+impl<A: 'static + SharedAppState> ApplicationHandler for Runner<A> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.inner.is_some() {
+            // Desktop platforms only call this once; nothing to redo on a later resume.
+            return;
+        }
+        let settings = self
+            .settings
+            .take()
+            .expect("resumed() called after settings were already consumed");
+        let make_app = self
+            .make_app
+            .take()
+            .expect("resumed() called after make_app was already consumed");
+
+        let mut timer = Timer::new("setup widgetry");
+        let prerender_innards = crate::backend::setup(event_loop, &settings);
+
+        if let Some(ref path) = settings.window_icon {
+            if !cfg!(target_arch = "wasm32") {
+                let image = image::open(path).unwrap();
+                let (width, height) = image.dimensions();
+                let mut rgba = Vec::with_capacity((width * height) as usize * 4);
+                for (_, _, pixel) in image.pixels() {
+                    rgba.extend_from_slice(&pixel.to_rgba().0);
+                }
+                let icon = Icon::from_rgba(rgba, width, height).unwrap();
+                prerender_innards.set_window_icon(icon);
+            }
+        }
+
+        let mut style = Style::light_bg();
+        style.loading_tips = settings.loading_tips.unwrap_or_else(Text::new);
+
+        let monitor_scale_factor = prerender_innards.monitor_scale_factor();
+        let prerender = Prerender {
+            assets: Assets::new(
+                style.clone(),
+                settings.assets_base_url,
+                settings.assets_are_gzipped,
+                settings.read_svg,
+            ),
+            num_uploads: Cell::new(0),
+            inner: prerender_innards,
+            scale_factor: Cell::new(settings.scale_factor.unwrap_or(monitor_scale_factor)),
+        };
+        if let Some(min_width) = settings.require_minimum_width {
+            let initial_size = prerender.window_size();
+            if initial_size.width < min_width && settings.scale_factor.is_none() {
+                warn!(
+                    "Monitor scale factor is {}, screen window is {}, but the application requires \
+                     {}. Overriding the scale factor to 1.",
+                    monitor_scale_factor, initial_size.width, min_width
+                );
+                prerender.scale_factor.set(1.0);
+            }
+        }
+
+        let initial_size = prerender.window_size();
+        let mut canvas = Canvas::new(initial_size, settings.canvas_settings);
+        prerender.window_resized(initial_size);
+
+        timer.start("setup app");
+        let (shared_app_state, states) = {
+            let mut ctx = EventCtx {
+                fake_mouseover: true,
+                input: UserInput::new(Event::NoOp, &canvas),
+                canvas: &mut canvas,
+                prerender: &prerender,
+                style: &mut style,
+                updates_requested: vec![],
+                canvas_movement_called: false,
+                focus_owned_by: None,
+                next_focus_owned_by: None,
+            };
+            if settings.load_default_textures {
+                timer.start("load default texture");
+                ctx.set_texture(
+                    include_bytes!("../textures/spritesheet.png").to_vec(),
+                    (64, 64),
+                    (16.0, 16.0),
+                );
+                timer.stop("load default texture");
+            }
+            make_app(&mut ctx)
+        };
+        timer.stop("setup app");
+        let app = App {
+            states,
+            shared_app_state,
+        };
+        timer.done();
+
+        let state = State {
+            app,
+            canvas,
+            style,
+            focus_owned_by: None,
+        };
+
+        self.inner = Some(RunnerState {
+            state,
+            prerender,
+            dump_raw_events: settings.dump_raw_events,
+            running: true,
+            last_update: Instant::now(),
+            previous_left_click_at: Instant::now(),
+            previous_keycode: None,
+        });
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _window_id: WindowId, event: WindowEvent) {
+        let Some(inner) = self.inner.as_mut() else {
+            return;
+        };
+        if inner.dump_raw_events {
             debug!("Event: {:?}", event);
         }
-        let ev = match event {
-            winit::event::Event::WindowEvent {
-                event: winit::event::WindowEvent::CloseRequested,
-                ..
-            } => {
-                // ControlFlow::Exit cleanly shuts things down, meaning on larger maps, lots of
-                // GPU stuff is dropped. Better to just abort violently and let the OS clean
-                // up.
-                state.app.shared_app_state.before_quit(&state.canvas);
-                std::process::exit(0);
-            }
-            winit::event::Event::WindowEvent { event, .. } => {
-                use winit::event::VirtualKeyCode;
 
-                if let winit::event::WindowEvent::KeyboardInput { input, .. } = event {
-                    // TODO If someone happens to press and release alt, then press tab, we will
-                    // incorrectly suppress the tab. Attempts to add timing haven't worked so far,
-                    // so just accept this.
-                    if previous_keycode == Some(VirtualKeyCode::LAlt)
-                        && input.virtual_keycode == Some(VirtualKeyCode::Tab)
-                    {
-                        debug!("Skipping alt+tab event");
-                        previous_keycode = input.virtual_keycode;
-                        return;
-                    }
-                    previous_keycode = input.virtual_keycode;
-                }
+        if let WindowEvent::CloseRequested = event {
+            // Cleanly shutting down via event_loop.exit() means on larger maps, lots of GPU
+            // stuff is dropped. Better to just abort violently and let the OS clean up.
+            inner
+                .state
+                .app
+                .shared_app_state
+                .before_quit(&inner.state.canvas);
+            std::process::exit(0);
+        }
 
-                let scale_factor = prerender.get_scale_factor();
-                if let Some(ev) =
-                    Event::from_winit_event(event, scale_factor, previous_left_click_at)
-                {
-                    ev
-                } else {
-                    // Don't touch control_flow if we got an irrelevant event
-                    return;
-                }
-            }
-            winit::event::Event::RedrawRequested(_) => {
-                state.draw(&prerender, false);
-                prerender.num_uploads.set(0);
+        if let WindowEvent::RedrawRequested = event {
+            inner.state.draw(&inner.prerender, false);
+            inner.prerender.num_uploads.set(0);
+            return;
+        }
+
+        if let WindowEvent::KeyboardInput {
+            event: ref key_event,
+            ..
+        } = event
+        {
+            // TODO If someone happens to press and release alt, then press tab, we will
+            // incorrectly suppress the tab. Attempts to add timing haven't worked so far, so
+            // just accept this.
+            let code = match key_event.physical_key {
+                PhysicalKey::Code(code) => Some(code),
+                PhysicalKey::Unidentified(_) => None,
+            };
+            if inner.previous_keycode == Some(KeyCode::AltLeft) && code == Some(KeyCode::Tab) {
+                debug!("Skipping alt+tab event");
+                inner.previous_keycode = code;
                 return;
             }
-            winit::event::Event::MainEventsCleared => {
-                // We might've switched to InputOnly after the WaitUntil was requested.
-                if running {
-                    Event::Update(Duration::realtime_elapsed(last_update))
-                } else {
-                    return;
-                }
-            }
-            _ => {
-                return;
-            }
+            inner.previous_keycode = code;
+        }
+
+        let scale_factor = inner.prerender.get_scale_factor();
+        let Some(ev) = Event::from_winit_event(event, scale_factor, inner.previous_left_click_at)
+        else {
+            // Don't touch control_flow if we got an irrelevant event
+            return;
         };
 
-        // We want a max of UPDATE_FREQUENCY between updates, so measure the update time before
-        // doing the work (which takes time).
+        inner.handle_event(event_loop, ev);
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(inner) = self.inner.as_mut() else {
+            return;
+        };
+        // We might've switched to InputOnly after the WaitUntil was requested.
+        if inner.running {
+            let ev = Event::Update(Duration::realtime_elapsed(inner.last_update));
+            inner.handle_event(event_loop, ev);
+        }
+    }
+}
+
+impl<A: 'static + SharedAppState> RunnerState<A> {
+    // We want a max of UPDATE_FREQUENCY between updates, so measure the update time before
+    // doing the work (which takes time).
+    fn handle_event(&mut self, event_loop: &ActiveEventLoop, ev: Event) {
         match ev {
             Event::Update(_) => {
-                last_update = Instant::now();
-                *control_flow =
-                    winit::event_loop::ControlFlow::WaitUntil(Instant::now() + UPDATE_FREQUENCY);
+                self.last_update = Instant::now();
+                event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
+                    Instant::now() + UPDATE_FREQUENCY,
+                ));
             }
             Event::LeftMouseButtonUp {
                 is_double_click: false,
             } => {
-                previous_left_click_at = Instant::now();
+                self.previous_left_click_at = Instant::now();
             }
             _ => {}
         }
 
-        let (mut updates, input_used) = state.event(ev, &prerender);
+        let (mut updates, input_used) = self.state.event(ev, &self.prerender);
 
         if input_used {
-            prerender.request_redraw();
+            self.prerender.request_redraw();
         }
 
         if updates.is_empty() {
@@ -497,29 +559,29 @@ pub fn run<
         for update in updates {
             match update {
                 UpdateType::InputOnly => {
-                    running = false;
-                    *control_flow = winit::event_loop::ControlFlow::Wait;
+                    self.running = false;
+                    event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
                 }
                 UpdateType::Game => {
                     // If we just unpaused, then don't act as if lots of time has passed.
-                    if !running {
-                        last_update = Instant::now();
-                        *control_flow = winit::event_loop::ControlFlow::WaitUntil(
+                    if !self.running {
+                        self.last_update = Instant::now();
+                        event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
                             Instant::now() + UPDATE_FREQUENCY,
-                        );
+                        ));
                     }
 
-                    running = true;
+                    self.running = true;
                 }
                 UpdateType::Pan => {}
                 UpdateType::ScreenCaptureEverything { dir, zoom, dims } => {
                     if let Err(err) =
-                        screenshot_everything(&mut state, &dir, &prerender, zoom, dims)
+                        screenshot_everything(&mut self.state, &dir, &self.prerender, zoom, dims)
                     {
                         error!("Couldn't screenshot everything: {}", err);
                     }
                 }
             }
         }
-    });
+    }
 }

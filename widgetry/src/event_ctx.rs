@@ -135,7 +135,7 @@ impl<'a> EventCtx<'a> {
     pub(crate) fn cursor_clickable(&mut self) {
         self.prerender
             .inner
-            .set_cursor_icon(winit::window::CursorIcon::Hand);
+            .set_cursor_icon(winit::window::CursorIcon::Pointer);
     }
 
     pub(crate) fn cursor_grabbable(&mut self) {

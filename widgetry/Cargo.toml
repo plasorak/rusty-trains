@@ -5,7 +5,7 @@ authors = ["Dustin Carlino <dabreegster@gmail.com>"]
 edition = "2021"
 
 [features]
-native-backend = ["clipboard", "glutin", "tokio"]
+native-backend = ["clipboard", "glutin", "glutin-winit", "tokio"]
 wasm-backend = ["instant/wasm-bindgen", "js-sys", "wasm-bindgen", "wasm-bindgen-futures", "wasm-streams", "web-sys"]
 
 [dependencies]
@@ -23,7 +23,8 @@ futures-channel = { workspace = true }
 geojson = { workspace = true }
 geom = { workspace = true }
 glow = "0.12.1"
-glutin = { git = "https://github.com/rust-windowing/glutin", optional = true, rev = "2bffbf52d6b4f4c32adc463818e10ac8082948e4" }
+glutin = { version = "0.32", optional = true }
+glutin-winit = { version = "0.5", optional = true }
 htmlescape = "0.3.1"
 image = { version = "0.24.6", default-features = false, features=["gif", "png"] }
 instant = { workspace = true }
@@ -42,7 +43,7 @@ wasm-bindgen = { workspace = true, optional = true }
 wasm-bindgen-futures = { version = "0.4.34", optional = true }
 wasm-streams = { version = "0.3.0", optional = true }
 webbrowser = "0.8.9"
-winit = "0.27.0"
+winit = "0.30"
 
 [dependencies.web-sys]
 workspace = true

@@ -9,7 +9,10 @@ use crate::assets::Assets;
 use crate::backend_glow::{build_program, GfxCtxInnards, PrerenderInnards};
 use crate::{Canvas, Event, EventCtx, GfxCtx, Prerender, ScreenDims, Settings, Style, UserInput};
 
-pub fn setup(settings: &Settings) -> (PrerenderInnards, winit::event_loop::EventLoop<()>) {
+pub fn setup(
+    event_loop: &winit::event_loop::ActiveEventLoop,
+    settings: &Settings,
+) -> PrerenderInnards {
     info!("Setting up widgetry");
 
     // This doesn't seem to work for the shader panics here, but later it does work. Huh.
@@ -35,13 +38,13 @@ pub fn setup(settings: &Settings) -> (PrerenderInnards, winit::event_loop::Event
         }
     };
 
-    let event_loop = winit::event_loop::EventLoop::new();
-    let winit_window = winit::window::WindowBuilder::new()
+    let window_attributes = winit::window::Window::default_attributes()
         .with_title(&settings.window_title)
-        .with_inner_size(root_element_size())
-        .build(&event_loop)
-        .unwrap();
-    let canvas = winit_window.canvas();
+        .with_inner_size(root_element_size());
+    let winit_window = event_loop.create_window(window_attributes).unwrap();
+    let canvas = winit_window
+        .canvas()
+        .expect("winit window should have a canvas on wasm");
     root_element
         .append_child(&canvas)
         .expect("failed to append canvas to widgetry root element");
@@ -103,10 +106,7 @@ pub fn setup(settings: &Settings) -> (PrerenderInnards, winit::event_loop::Event
         Ok(glow::Context::from_webgl1_context(webgl1_context))
     }
 
-    (
-        PrerenderInnards::new(gl, is_gl2, program, Some(WindowAdapter(winit_window))),
-        event_loop,
-    )
+    PrerenderInnards::new(gl, is_gl2, program, Some(WindowAdapter(winit_window)))
 }
 
 fn webgl2_program(gl: glow::Context) -> Result<(glow::Context, glow::Program)> {

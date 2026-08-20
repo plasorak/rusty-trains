@@ -393,7 +393,7 @@ impl PrerenderInnards {
     }
 
     pub fn set_cursor_icon(&self, icon: winit::window::CursorIcon) {
-        self.window().set_cursor_icon(icon);
+        self.window().set_cursor(icon);
     }
 
     pub fn set_cursor_visible(&self, visible: bool) {
