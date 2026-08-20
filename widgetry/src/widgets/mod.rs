@@ -1,10 +1,8 @@
 use std::collections::HashSet;
 
-use taffy::geometry::{Rect, Size};
-use taffy::layout::AvailableSpace;
-use taffy::node::{Node, Taffy};
-use taffy::style::{
-    AlignItems, Dimension, FlexDirection, FlexWrap, JustifyContent, PositionType, Style,
+use taffy::{
+    AlignItems, AvailableSpace, Dimension, FlexDirection, FlexWrap, JustifyContent,
+    LengthPercentage, LengthPercentageAuto, NodeId, Position, Rect, Size, Style, TaffyTree,
 };
 
 use abstutil::CloneableAny;
@@ -174,8 +172,8 @@ struct LayoutStyle {
 // TODO Row and columns feel backwards when using them.
 impl Widget {
     pub fn centered(mut self) -> Widget {
-        self.layout.style.align_items = AlignItems::Center;
-        self.layout.style.justify_content = JustifyContent::SpaceAround;
+        self.layout.style.align_items = Some(AlignItems::CENTER);
+        self.layout.style.justify_content = Some(JustifyContent::SPACE_AROUND);
         self
     }
 
@@ -188,21 +186,21 @@ impl Widget {
     }
 
     pub fn centered_cross(mut self) -> Widget {
-        self.layout.style.align_items = AlignItems::Center;
+        self.layout.style.align_items = Some(AlignItems::CENTER);
         self
     }
 
     pub fn evenly_spaced(mut self) -> Widget {
-        self.layout.style.justify_content = JustifyContent::SpaceBetween;
+        self.layout.style.justify_content = Some(JustifyContent::SPACE_BETWEEN);
         self
     }
 
     pub fn fill_width(mut self) -> Widget {
-        self.layout.style.size.width = Dimension::Percent(1.0);
+        self.layout.style.size.width = Dimension::percent(1.0);
         self
     }
     pub fn fill_height(mut self) -> Widget {
-        self.layout.style.size.height = Dimension::Percent(1.0);
+        self.layout.style.size.height = Dimension::percent(1.0);
         self
     }
 
@@ -211,34 +209,34 @@ impl Widget {
     /// Only makes sense for rows/columns.
     pub fn flex_wrap(mut self, ctx: &EventCtx, width: Percent) -> Widget {
         self.layout.style.size = Size {
-            width: Dimension::Points((ctx.canvas.window_width * width.inner()) as f32),
-            height: Dimension::Undefined,
+            width: Dimension::length((ctx.canvas.window_width * width.inner()) as f32),
+            height: Dimension::auto(),
         };
         self.layout.style.flex_wrap = FlexWrap::Wrap;
-        self.layout.style.justify_content = JustifyContent::SpaceAround;
+        self.layout.style.justify_content = Some(JustifyContent::SPACE_AROUND);
         self
     }
     /// Like flex_wrap, but doesn't horizontally space out widgets on the same row.
     pub fn flex_wrap_no_inner_spacing(mut self, ctx: &EventCtx, width: Percent) -> Widget {
         self.layout.style.size = Size {
-            width: Dimension::Points((ctx.canvas.window_width * width.inner()) as f32),
-            height: Dimension::Undefined,
+            width: Dimension::length((ctx.canvas.window_width * width.inner()) as f32),
+            height: Dimension::auto(),
         };
         self.layout.style.flex_wrap = FlexWrap::Wrap;
         self
     }
     /// Only for rows/columns. Used to force table columns to line up.
     pub fn force_width(mut self, width: f64) -> Widget {
-        self.layout.style.size.width = Dimension::Points(width as f32);
+        self.layout.style.size.width = Dimension::length(width as f32);
         self
     }
     pub fn force_width_window_pct(mut self, ctx: &EventCtx, width: Percent) -> Widget {
         self.layout.style.size.width =
-            Dimension::Points((ctx.canvas.window_width * width.inner()) as f32);
+            Dimension::length((ctx.canvas.window_width * width.inner()) as f32);
         self
     }
     pub fn force_width_parent_pct(mut self, width: f64) -> Widget {
-        self.layout.style.size.width = Dimension::Percent(width as f32);
+        self.layout.style.size.width = Dimension::percent(width as f32);
         self
     }
 
@@ -287,7 +285,7 @@ impl Widget {
                 });
 
         // really short tab bodies look out of place in the panels
-        tab_body.layout.style.min_size.height = Dimension::Points(200.0);
+        tab_body.layout.style.min_size.height = Dimension::length(200.0);
         tab_body
     }
 
@@ -299,22 +297,22 @@ impl Widget {
     }
 
     pub fn padding_top(mut self, pixels: usize) -> Widget {
-        self.layout.style.padding.top = Dimension::Points(pixels as f32);
+        self.layout.style.padding.top = LengthPercentage::length(pixels as f32);
         self
     }
 
     pub fn padding_left(mut self, pixels: usize) -> Widget {
-        self.layout.style.padding.left = Dimension::Points(pixels as f32);
+        self.layout.style.padding.left = LengthPercentage::length(pixels as f32);
         self
     }
 
     pub fn padding_bottom(mut self, pixels: usize) -> Widget {
-        self.layout.style.padding.bottom = Dimension::Points(pixels as f32);
+        self.layout.style.padding.bottom = LengthPercentage::length(pixels as f32);
         self
     }
 
     pub fn padding_right(mut self, pixels: usize) -> Widget {
-        self.layout.style.padding.right = Dimension::Points(pixels as f32);
+        self.layout.style.padding.right = LengthPercentage::length(pixels as f32);
         self
     }
 
@@ -325,72 +323,72 @@ impl Widget {
     }
 
     pub fn margin_above(mut self, pixels: usize) -> Widget {
-        self.layout.style.margin.top = Dimension::Points(pixels as f32);
+        self.layout.style.margin.top = LengthPercentageAuto::length(pixels as f32);
         self
     }
     pub fn margin_below(mut self, pixels: usize) -> Widget {
-        self.layout.style.margin.bottom = Dimension::Points(pixels as f32);
+        self.layout.style.margin.bottom = LengthPercentageAuto::length(pixels as f32);
         self
     }
     pub fn margin_left(mut self, pixels: usize) -> Widget {
-        self.layout.style.margin.left = Dimension::Points(pixels as f32);
+        self.layout.style.margin.left = LengthPercentageAuto::length(pixels as f32);
         self
     }
     pub fn margin_right(mut self, pixels: usize) -> Widget {
-        self.layout.style.margin.right = Dimension::Points(pixels as f32);
+        self.layout.style.margin.right = LengthPercentageAuto::length(pixels as f32);
         self
     }
     pub fn margin_horiz(mut self, pixels: usize) -> Widget {
-        self.layout.style.margin.left = Dimension::Points(pixels as f32);
-        self.layout.style.margin.right = Dimension::Points(pixels as f32);
+        self.layout.style.margin.left = LengthPercentageAuto::length(pixels as f32);
+        self.layout.style.margin.right = LengthPercentageAuto::length(pixels as f32);
         self
     }
     pub fn margin_vert(mut self, pixels: usize) -> Widget {
-        self.layout.style.margin.top = Dimension::Points(pixels as f32);
-        self.layout.style.margin.bottom = Dimension::Points(pixels as f32);
+        self.layout.style.margin.top = LengthPercentageAuto::length(pixels as f32);
+        self.layout.style.margin.bottom = LengthPercentageAuto::length(pixels as f32);
         self
     }
 
     pub fn align_left(mut self) -> Widget {
-        self.layout.style.margin.right = Dimension::Auto;
+        self.layout.style.margin.right = LengthPercentageAuto::auto();
         self
     }
     pub fn align_right(mut self) -> Widget {
         self.layout.style.margin = Rect {
-            left: Dimension::Auto,
-            right: Dimension::Undefined,
-            top: Dimension::Undefined,
-            bottom: Dimension::Undefined,
+            left: LengthPercentageAuto::auto(),
+            right: LengthPercentageAuto::length(0.0),
+            top: LengthPercentageAuto::length(0.0),
+            bottom: LengthPercentageAuto::length(0.0),
         };
         self
     }
     pub fn align_bottom(mut self) -> Widget {
         self.layout.style.margin = Rect {
-            left: Dimension::Undefined,
-            right: Dimension::Undefined,
-            top: Dimension::Auto,
-            bottom: Dimension::Undefined,
+            left: LengthPercentageAuto::length(0.0),
+            right: LengthPercentageAuto::length(0.0),
+            top: LengthPercentageAuto::auto(),
+            bottom: LengthPercentageAuto::length(0.0),
         };
         self
     }
     /// This doesn't count against the entire container
     pub fn align_vert_center(mut self) -> Widget {
         self.layout.style.margin = Rect {
-            left: Dimension::Undefined,
-            right: Dimension::Undefined,
-            top: Dimension::Auto,
-            bottom: Dimension::Auto,
+            left: LengthPercentageAuto::length(0.0),
+            right: LengthPercentageAuto::length(0.0),
+            top: LengthPercentageAuto::auto(),
+            bottom: LengthPercentageAuto::auto(),
         };
         self
     }
 
     fn abs(mut self, x: f64, y: f64) -> Widget {
-        self.layout.style.position_type = PositionType::Absolute;
-        self.layout.style.position = Rect {
-            left: Dimension::Points(x as f32),
-            right: Dimension::Undefined,
-            top: Dimension::Points(y as f32),
-            bottom: Dimension::Undefined,
+        self.layout.style.position = Position::Absolute;
+        self.layout.style.inset = Rect {
+            left: LengthPercentageAuto::length(x as f32),
+            right: LengthPercentageAuto::auto(),
+            top: LengthPercentageAuto::length(y as f32),
+            bottom: LengthPercentageAuto::auto(),
         };
         self
     }
@@ -514,12 +512,12 @@ impl Widget {
             // this geometry is going in one of those, it makes sense to subtract 32. But that still
             // caused some scrolling in a test, so snip away a few more pixels.
             self.layout.style.min_size.width =
-                Dimension::Points((w * ctx.canvas.window_width) as f32 - 35.0);
+                Dimension::length((w * ctx.canvas.window_width) as f32 - 35.0);
         }
 
         // Pretend we're in a Panel and basically copy recompute_layout
         {
-            let mut taffy = Taffy::new();
+            let mut taffy = TaffyTree::new();
             let root = taffy
                 .new_with_children(
                     Style {
@@ -601,8 +599,8 @@ impl Widget {
     }
 
     // Populate a flattened list of Nodes, matching the traversal order
-    fn get_flexbox(&self, parent: Node, taffy: &mut Taffy, nodes: &mut Vec<Node>) {
-        let mut style = self.layout.style;
+    fn get_flexbox(&self, parent: NodeId, taffy: &mut TaffyTree, nodes: &mut Vec<NodeId>) {
+        let mut style = self.layout.style.clone();
         if let Some(container) = self.widget.downcast_ref::<Container>() {
             style.flex_direction = if container.is_row {
                 FlexDirection::Row
@@ -617,8 +615,8 @@ impl Widget {
             taffy.add_child(parent, node).unwrap();
         } else {
             style.size = Size {
-                width: Dimension::Points(self.widget.get_dims().width as f32),
-                height: Dimension::Points(self.widget.get_dims().height as f32),
+                width: Dimension::length(self.widget.get_dims().width as f32),
+                height: Dimension::length(self.widget.get_dims().height as f32),
             };
             let node = taffy.new_with_children(style, &[]).unwrap();
             taffy.add_child(parent, node).unwrap();
@@ -629,8 +627,8 @@ impl Widget {
     // TODO Clean up argument passing
     fn apply_flexbox(
         &mut self,
-        taffy: &Taffy,
-        nodes: &mut Vec<Node>,
+        taffy: &TaffyTree,
+        nodes: &mut Vec<NodeId>,
         dx: f64,
         dy: f64,
         scroll_offset: (f64, f64),
@@ -875,13 +873,24 @@ impl From<f64> for EdgeInsets {
     }
 }
 
-impl From<EdgeInsets> for Rect<Dimension> {
-    fn from(insets: EdgeInsets) -> Rect<Dimension> {
+impl From<EdgeInsets> for Rect<LengthPercentage> {
+    fn from(insets: EdgeInsets) -> Rect<LengthPercentage> {
         Rect {
-            left: Dimension::Points(insets.left as f32),
-            right: Dimension::Points(insets.right as f32),
-            top: Dimension::Points(insets.top as f32),
-            bottom: Dimension::Points(insets.bottom as f32),
+            left: LengthPercentage::length(insets.left as f32),
+            right: LengthPercentage::length(insets.right as f32),
+            top: LengthPercentage::length(insets.top as f32),
+            bottom: LengthPercentage::length(insets.bottom as f32),
+        }
+    }
+}
+
+impl From<EdgeInsets> for Rect<LengthPercentageAuto> {
+    fn from(insets: EdgeInsets) -> Rect<LengthPercentageAuto> {
+        Rect {
+            left: LengthPercentageAuto::length(insets.left as f32),
+            right: LengthPercentageAuto::length(insets.right as f32),
+            top: LengthPercentageAuto::length(insets.top as f32),
+            bottom: LengthPercentageAuto::length(insets.bottom as f32),
         }
     }
 }

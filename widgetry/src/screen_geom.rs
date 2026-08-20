@@ -206,11 +206,11 @@ impl From<geom::Bounds> for ScreenDims {
     }
 }
 
-impl From<ScreenDims> for taffy::geometry::Size<taffy::style::Dimension> {
+impl From<ScreenDims> for taffy::Size<taffy::Dimension> {
     fn from(dims: ScreenDims) -> Self {
         Self {
-            width: taffy::style::Dimension::Points(dims.width as f32),
-            height: taffy::style::Dimension::Points(dims.height as f32),
+            width: taffy::Dimension::length(dims.width as f32),
+            height: taffy::Dimension::length(dims.height as f32),
         }
     }
 }

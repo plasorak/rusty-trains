@@ -2,10 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use taffy::geometry::Size;
-use taffy::layout::AvailableSpace;
-use taffy::node::{Node, Taffy};
-use taffy::style::{Dimension, Style};
+use taffy::{AvailableSpace, Dimension, NodeId, Size, Style, TaffyTree};
 
 use geom::Polygon;
 
@@ -21,7 +18,7 @@ use crate::{
 pub struct Panel {
     top_level: Widget,
     // (layout, root_dims)
-    cached_flexbox: Option<(Taffy, Vec<Node>, ScreenDims)>,
+    cached_flexbox: Option<(TaffyTree, Vec<NodeId>, ScreenDims)>,
     horiz: HorizontalAlignment,
     vert: VerticalAlignment,
     dims_x: PanelDims,
@@ -165,8 +162,8 @@ impl Panel {
         self.cached_flexbox = None;
     }
 
-    fn compute_flexbox(&self) -> (Taffy, Vec<Node>, ScreenDims) {
-        let mut taffy = Taffy::new();
+    fn compute_flexbox(&self) -> (TaffyTree, Vec<NodeId>, ScreenDims) {
+        let mut taffy = TaffyTree::new();
         let root = taffy
             .new_with_children(
                 Style {
@@ -554,7 +551,7 @@ impl Panel {
             .top_level
             .find_mut(id)
             .unwrap_or_else(|| panic!("Panel doesn't have {}", id));
-        new.layout.style = old.layout.style;
+        new.layout.style = old.layout.style.clone();
         *old = new;
         self.recompute_layout(ctx, true);
         // TODO Since we just moved things around, let all widgets respond to the mouse being
@@ -622,20 +619,20 @@ impl PanelBuilder {
                 // Don't set size, because then scrolling breaks -- the actual size has to be based
                 // on the contents.
                 panel.top_level.layout.style.min_size.width =
-                    Dimension::Points((pct * ctx.canvas.window_width) as f32);
+                    Dimension::length((pct * ctx.canvas.window_width) as f32);
             }
             PanelDims::ExactPixels(x) => {
-                panel.top_level.layout.style.min_size.width = Dimension::Points(x as f32);
+                panel.top_level.layout.style.min_size.width = Dimension::length(x as f32);
             }
         }
         match self.dims_y {
             PanelDims::MaxPercent(_) => {}
             PanelDims::ExactPercent(pct) => {
                 panel.top_level.layout.style.min_size.height =
-                    Dimension::Points((pct * ctx.canvas.window_height) as f32);
+                    Dimension::length((pct * ctx.canvas.window_height) as f32);
             }
             PanelDims::ExactPixels(x) => {
-                panel.top_level.layout.style.min_size.height = Dimension::Points(x as f32);
+                panel.top_level.layout.style.min_size.height = Dimension::length(x as f32);
             }
         }
 

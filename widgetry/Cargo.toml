@@ -33,7 +33,7 @@ lru = "0.10.0"
 lyon = "1.0.0"
 serde = { workspace = true, features=["derive"] }
 serde_json = { workspace = true }
-taffy = "0.2.2"
+taffy = "0.13.0"
 tokio = { workspace = true, optional = true }
 ttf-parser = "0.25.1"
 usvg = "0.48.1"
