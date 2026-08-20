@@ -1,4 +1,4 @@
-use rand::SeedableRng;
+use rand::{Rng, RngExt, SeedableRng};
 use rand_xorshift::XorShiftRng;
 
 use geom::{Angle, Duration, Polygon, Pt2D, Time, UnitFmt};
@@ -289,11 +289,10 @@ fn setup_scrollable_canvas(ctx: &mut EventCtx) -> Drawable {
     let mut rng = if cfg!(target_arch = "wasm32") {
         XorShiftRng::seed_from_u64(0)
     } else {
-        XorShiftRng::from_entropy()
+        XorShiftRng::from_rng(&mut rand::rng())
     };
     for i in 0..10 {
-        let mut svg_data = Vec::new();
-        svg_face::generate_face(&mut svg_data, &mut rng).unwrap();
+        let svg_data = generate_random_burst(&mut rng);
         let face = GeomBatch::load_svg_bytes_uncached(&svg_data).autocrop();
         let dims = face.get_dims();
         batch.append(
@@ -305,6 +304,24 @@ fn setup_scrollable_canvas(ctx: &mut EventCtx) -> Drawable {
     // This is a bit of a hack; it's needed so that zooming in/out has reasonable limits.
     ctx.canvas.map_dims = (5000.0, 5000.0);
     batch.upload(ctx)
+}
+
+/// Generates a random starburst of colored circles as raw SVG bytes, to demonstrate loading
+/// procedurally generated SVG content into a GeomBatch.
+fn generate_random_burst(rng: &mut impl Rng) -> Vec<u8> {
+    let num_circles = rng.random_range(5..12);
+    let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">"#);
+    for _ in 0..num_circles {
+        let cx: f64 = rng.random_range(20.0..180.0);
+        let cy: f64 = rng.random_range(20.0..180.0);
+        let r: f64 = rng.random_range(10.0..40.0);
+        let hue = rng.random_range(0..360);
+        svg.push_str(&format!(
+            r#"<circle cx="{cx:.1}" cy="{cy:.1}" r="{r:.1}" fill="hsl({hue}, 70%, 60%)" fill-opacity="0.75"/>"#
+        ));
+    }
+    svg.push_str("</svg>");
+    svg.into_bytes()
 }
 
 fn make_tabs(ctx: &mut EventCtx) -> TabController {
