@@ -125,7 +125,7 @@ impl<T: Ord + PartialEq + Clone> Counter<T> {
         let mut list = self.map.iter().collect::<Vec<_>>();
         list.sort_by_key(|(_, cnt)| *cnt);
         list.into_iter()
-            .group_by(|(_, cnt)| *cnt)
+            .chunk_by(|(_, cnt)| *cnt)
             .into_iter()
             .map(|(_, group)| group.into_iter().map(|(val, _)| val.clone()).collect())
             .collect()

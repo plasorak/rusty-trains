@@ -7,10 +7,10 @@ edition = "2021"
 [dependencies]
 anyhow = { workspace = true }
 bincode = { workspace = true }
-env_logger = { version = "0.10.1" }
+env_logger = { version = "0.11.11" }
 fs-err = { workspace = true }
 instant = { workspace = true }
-itertools = "0.12.0"
+itertools = "0.15.0"
 log = { workspace = true }
 num_cpus = "1.16.0"
 scoped_threadpool = "0.1.9"
@@ -18,7 +18,7 @@ serde = { workspace = true, features=["derive"] }
 serde_json = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
-termion = "2.0.3"
+termion = "4.0.6"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_log = "1.0.0"

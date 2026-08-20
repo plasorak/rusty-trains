@@ -7,12 +7,12 @@ edition = "2021"
 [dependencies]
 abstutil = { path = "../abstutil" }
 anyhow = { workspace = true }
-base64 = "0.21.5"
+base64 = "0.23.1"
 bincode = { workspace = true }
 fs-err = { workspace = true }
 instant = { workspace = true }
 log = { workspace = true }
-reqwest = { version = "0.11.22", default-features=false, features=["rustls-tls"] }
+reqwest = { version = "0.13.4", default-features=false, features=["rustls"] }
 serde = { workspace = true, features=["derive"] }
 serde_json = { workspace = true }
 
