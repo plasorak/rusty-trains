@@ -1,0 +1,38 @@
+site_name: Rusty Trains
+site_description: >-
+  A train network simulator built on a stripped-down base of A/B Street's
+  widgetry, abstio, and abstutil crates.
+repo_url: https://github.com/plasorak/rusty-trains
+repo_name: plasorak/rusty-trains
+edit_uri: edit/main/docs/
+
+docs_dir: docs
+
+nav:
+  - Home: index.md
+  - Examples:
+      - Deterministic RNG: examples/deterministic-rng.md
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences

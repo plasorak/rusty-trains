@@ -1,4 +1,6 @@
 /target/
+/site/
+.venv/
 *.swp
 __pycache__
 .idea/
