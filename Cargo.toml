@@ -6,6 +6,7 @@ members = [
   "abstio",
   "abstutil",
   "examples",
+  "sim",
   "widgetry",
   "widgetry_demo",
 ]

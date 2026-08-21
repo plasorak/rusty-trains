@@ -12,6 +12,8 @@ nav:
   - Home: index.md
   - Examples:
       - Deterministic RNG: examples/deterministic-rng.md
+  - Sim:
+      - Train Dynamics: sim/train-dynamics.md
 
 theme:
   name: material

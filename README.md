@@ -12,6 +12,9 @@ reusable, road/traffic-agnostic layer:
   above; a good starting point.
 - [`examples`](examples/) — standalone, runnable examples (`cargo run -p examples --bin
   <name>`), one per topic, each documented in more depth under [`docs/`](docs/).
+- [`sim`](sim/) — physics building blocks for train dynamics (running resistance,
+  rotating mass, grade resistance, tractive/braking effort), all in SI units (kg, m, s).
+  See [`docs/sim/train-dynamics.md`](docs/sim/train-dynamics.md).
 - [`geom`](https://github.com/a-b-street/geom) — geometry primitives, pulled in as an
   external dependency.
 
